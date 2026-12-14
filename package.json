@@ -1,0 +1,30 @@
+{
+  "name": "codearena",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.13"
+  },
+  "scripts": {
+    "dev": "vite --host 127.0.0.1",
+    "server": "node server/index.mjs",
+    "build": "tsc --noEmit && vite build",
+    "start": "node server/index.mjs",
+    "test": "node --test test/*.test.mjs",
+    "benchmark": "node test/benchmark.mjs"
+  },
+  "dependencies": {
+    "express": "4.21.2",
+    "react": "18.2.0",
+    "react-dom": "18.2.0",
+    "socket.io": "4.7.3",
+    "socket.io-client": "4.7.3"
+  },
+  "devDependencies": {
+    "@types/react": "18.3.2",
+    "@types/react-dom": "18.3.0",
+    "typescript": "5.4.5",
+    "vite": "6.2.2"
+  }
+}
