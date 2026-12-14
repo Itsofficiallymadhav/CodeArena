@@ -36,7 +36,7 @@ npm test
 npm run benchmark
 ```
 
-6 automated cases cover problem selection, deterministic lockout, pending verdicts, classic scoring, room authorization, persistence and live/demo isolation. Initial local benchmark: 20 simultaneous socket connections subscribed to one simulated contest, 16 score changes, 320/320 event deliveries, p50 1.149 ms, p95 2.579 ms (local loopback, in-memory SQLite, no external API in benchmark). These are development measurements, not production or external API performance.
+6 automated cases cover problem selection, deterministic lockout, pending verdicts, classic scoring, room authorization, persistence and live/demo isolation. Initial local benchmark: 20 simultaneous socket connections subscribed to one simulated contest, 16 score changes, 320/320 event deliveries, p50 1.149 ms, p95 2.579 ms (local loopback, in-memory SQLite, no external API in benchmark). These are development measurements, not production or external API performance. The external API client was separately checked against the real Codeforces catalog (11,585 problems) and the seven-day submission history of a public practice handle (15 submissions at the time of testing). A complete live contest with independent participants is still to be exercised.
 
 ## Limits
 
