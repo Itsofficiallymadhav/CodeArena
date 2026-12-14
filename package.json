@@ -13,7 +13,8 @@
     "start": "node server/index.mjs",
     "test": "node --test test/*.test.mjs",
     "benchmark": "node test/benchmark.mjs",
-    "smoke:live": "node test/live-smoke.mjs"
+    "smoke:live": "node test/live-smoke.mjs",
+    "preview:local": "node scripts/local-start.mjs"
   },
   "dependencies": {
     "@fontsource-variable/archivo": "^5.3.1",

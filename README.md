@@ -12,7 +12,7 @@ npm run build
 npm start
 ```
 
-Open **http://127.0.0.1:31951**. Choose **Try demo** to exercise scoring, delayed judging, standings, results, replay and the audit log without external dependencies. For live play, create with a public handle and share the room code; participants submit solutions on the original Codeforces problem pages.
+Open **http://127.0.0.1:31951**. To keep a local preview running after the terminal command exits, use `npm run preview:local` after building. If the browser shows a connection error, run this command again; it checks the health endpoint before starting a new process. Logs are stored in `data/preview.log`. Choose **Try demo** to exercise scoring, delayed judging, standings, results, replay and the audit log without external dependencies. For live play, create with a public handle and share the room code; participants submit solutions on the original Codeforces problem pages.
 
 For development run `npm run server` and `npm run dev` in separate terminals. `PORT`, `HOST`, and `ARENA_DB` support an alternative bind address and persistent storage location; default is local loopback and `data/arena.sqlite`.
 

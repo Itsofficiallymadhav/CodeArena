@@ -1,6 +1,8 @@
 import type {Session,AccountSession,Room} from './types';
 export async function api<T>(path:string,body?:object,token?:string):Promise<T>{
- const r=await fetch('/api'+path,{method:body?'POST':'GET',headers:{'Content-Type':'application/json',...(token?{Authorization:'Bearer '+token}:{})},body:body?JSON.stringify(body):undefined});
+ let r:Response;
+ try{r=await fetch('/api'+path,{method:body?'POST':'GET',headers:{'Content-Type':'application/json',...(token?{Authorization:'Bearer '+token}:{})},body:body?JSON.stringify(body):undefined});}
+ catch{throw Error('The CodeArena server is unreachable. Start the local server (npm run preview:local), then try again.');}
  let data;try{data=await r.json()}catch{throw Error('Server returned an unreadable response. Try again.')}
  if(!r.ok)throw Error(data.error||'Request failed');return data as T;
 }
