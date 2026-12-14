@@ -6,21 +6,40 @@ CodeArena is a focused competition workspace. It should feel like a real trainin
 
 No screenshots, logos, application UI or third-party project source have been copied. All interface components and the CodeArena mark were authored for this project. The app uses licensed standard fonts and libraries.
 
-## Tokens
+## Visual direction (v4)
+
+The public entrance is a scroll-scrubbed illustrated arcade story. Nine chapters
+take the visitor through an original rivalry, fist exchanges, a power-up, opposing
+energy projectiles, a final simultaneous strike and a portal into
+the CodeArena command center. A brief hold on the action button advances to the
+next chapter; keyboard Enter activation, chapter buttons, ordinary scrolling,
+reduced motion and a direct Arena shortcut are available. The real competition workspace uses the same arcade identity: a slate/charcoal
+console, copper and dusty blue accents, original pixel typography, illustrated
+mode panels, participant portraits and segmented meters computed from actual
+match points. The post-story page explains formats, training, replay and ranks
+with actions navigating to the real screens.
 
 | Token | Value | Application |
 | --- | --- | --- |
-| Paper | `#f1f0e9` | Workspace |
-| Surface | `#fdfcf6` | Forms, tables |
-| Rail | `#202f32` | Navigation, clock/configuration |
-| Ink | `#26312f` | Text and primary action |
-| Muted | `#626b65` | Supporting text |
-| Line | `#d6d7cd` | Dividers and input boundaries |
-| Accent | `#ad452b` | Selection and important actions |
-| Success | `#306948` | Verified and accepted states |
-| Player series | `#b64f30`, `#305e81`, `#376a4b`, `#87632d` | Replay and standings |
+| Cartridge cream | `#eee5d0` | Workspace |
+| Surface | `#f4eddb` | Forms, tables |
+| Charcoal | `#191d25` | Landing, navigation |
+| Slate | `#343b45` | Command surfaces |
+| Ink | `#24272e` | Text and primary controls |
+| Muted | `#625e54` | Supporting text |
+| Line | `#c9bfa9` | Dividers and input boundaries |
+| Copper | `#cf7955` | Landing actions and world accents |
+| Dark copper | `#9e4e31` | Accessible accent on light surfaces |
+| Dusty blue | `#78a8b8` | Portal and art details |
+| Old gold | `#c8a45e` | Chapter/status highlights |
+| Success | `#355e4a` | Verified/accepted states |
 
-Archivo Variable (OFL) for natural typography; IBM Plex Mono (OFL) only for measured data, timers, IDs and numbers. Fonts served locally using Fontsource. Display tracking limited to approximately −0.04em. Consistent spacing steps: 4, 8, 12, 16, 24, 32 and 48px. Controls use 4–5px corners; surfaces have a single border, no decorative glow or gradient.
+Original CodeArena Display for arcade headers, timer and score emphasis;
+Archivo Variable (OFL) for accessible body typography;
+IBM Plex Mono (OFL) for HUD, chapter indicators, measured data, timers, IDs and
+numbers. Fonts served locally. Spacing steps: 4, 8, 12, 16, 24, 32 and 48px.
+Sharp, squared controls and single-border surfaces. No decorative shadows or
+glass. See [ASSETS.md](ASSETS.md) for original story art.
 
 ## Behavior and accessibility
 
@@ -28,7 +47,7 @@ Archivo Variable (OFL) for natural typography; IBM Plex Mono (OFL) only for meas
 - Stable navigation, structured form labels, accessible icon-only controls, visible keyboard focus and text status descriptions.
 - Native details disclosure for optional topics. Mobile navigation has five explicit destinations. Tables may scroll inside their own containers.
 - Screen-wide scroll is avoided at narrow breakpoints; panels collapse to one column. Reduced-motion preferences suppress transitions.
-- No generic promotional cards, invented user metrics, copied screenshots, sparse marketing badges, glow, or ornamental illustrations.
+- No generic promotional cards, invented user metrics, copied screenshots, or decorative UI glow. Art is reserved for the landing story and its transition.
 - Explicit loading, error, empty and demo states. Demonstration submissions are identified as simulations and excluded from real rankings.
 - No player tags are revealed during a contest (except intentionally selected topic filters). Read-only spectator access is visible.
 

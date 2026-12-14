@@ -9,6 +9,7 @@ import {makeCF} from './cf.mjs';
 import {selectProblems,score,key,pendingVerdict,replay} from './rules.mjs';
 import {openStore,token,digest,matches,unix,fault} from './store.mjs';
 import {practicePlan} from './planner.mjs';
+import {readOidcConfig,createOidcFlow,readCookie,oidcCookie,stateCookie,handoffCookie} from './oidc.mjs';
 const root=fileURLToPath(new URL('../',import.meta.url));
 export const demoCatalog=[
  ['Watermelon',4,'A',800,['math','brute force']],['Way Too Long Words',71,'A',800,['strings']],['Team',231,'A',800,['implementation']],['Bit++',282,'A',800,['implementation']],['Next Round',158,'A',800,['implementation']],['Beautiful Matrix',263,'A',800,['implementation','math']],['Taxi',158,'B',1100,['greedy']],['Football',96,'A',900,['strings']],['Dubstep',208,'A',900,['strings']],['Puzzles',337,'A',900,['greedy','sorting']],['Two Buttons',520,'B',1400,['graphs','greedy']],['Books',279,'B',1400,['binary search','two pointers']],['Boredom',455,'A',1500,['dp']],['Ilya and Queries',313,'B',1100,['dp','implementation']]
@@ -17,15 +18,16 @@ const validHandle=h=>{if(typeof h!=='string'||!/^[A-Za-z0-9_.-]{3,24}$/.test(h))
 const integer=(v,min,max)=>{if(!Number.isInteger(v)||v<min||v>max)throw fault('Invalid contest settings');return v;};
 const bearer=req=>req.get('authorization')?.replace(/^Bearer /,'');
 const digestHistory=rows=>createHash('sha256').update(JSON.stringify(rows.map(s=>[s.id,s.verdict]).sort((a,b)=>a[0]-b[0]))).digest('hex');
-export function createArena({file=resolve(root,'data/arena.sqlite'),cf=makeCF(),syncInterval=3000,now=unix,rateLimit=220}={}) {
+export function createArena({file=resolve(root,'data/arena.sqlite'),cf=makeCF(),syncInterval=3000,now=unix,rateLimit=220,oidcConfig=null,oidcFetcher=fetch,legacyVerification=false}={}) {
  const store=openStore(file,{now}),app=express(),server=createServer(app),io=new Server(server,{maxHttpBufferSize:16384});
+ const oidc=createOidcFlow(oidcConfig,{fetcher:oidcFetcher,now});
  const busy=new Set(),planBusy=new Set(),plans=new Map();let closing=false,scheduling=false;
  app.disable('x-powered-by');app.use(express.json({limit:'16kb'}));
  app.use((req,res,next)=>{res.setHeader('X-Content-Type-Options','nosniff');res.setHeader('Referrer-Policy','no-referrer');res.setHeader('X-Frame-Options','DENY');res.setHeader('Content-Security-Policy',"default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; connect-src 'self' ws: wss:; frame-ancestors 'none'; object-src 'none'; base-uri 'none'; form-action 'self'");if(req.path.startsWith('/api'))res.setHeader('Cache-Control','no-store');next();});
  const limits=new Map(),expensiveLimits=new Map();
  app.use('/api',(req,res,next)=>{
    const time=now(),id=req.ip,prev=limits.get(id);
-   if(req.path.startsWith('/account/challenge')||req.path.startsWith('/account/verify')||req.path.startsWith('/practice/')){
+   if(req.path.startsWith('/account/challenge')||req.path.startsWith('/account/verify')||req.path.startsWith('/auth/codeforces/start')||req.path.startsWith('/auth/codeforces/callback')||req.path.startsWith('/auth/codeforces/session')||req.path.startsWith('/practice/')){
      const k=id+':'+(req.path.startsWith('/practice/')?'practice':'verification'),old=expensiveLimits.get(k);const e=!old||old.until<=time?{until:time+60,count:0}:old;
      if(++e.count>12)return res.status(429).json({error:'Too many verification or planning requests. Retry in a minute.'});expensiveLimits.set(k,e);if(expensiveLimits.size>512)for(const [key,value] of expensiveLimits)if(value.until<=time)expensiveLimits.delete(key);
    }
@@ -44,13 +46,43 @@ export function createArena({file=resolve(root,'data/arena.sqlite'),cf=makeCF(),
  const emit=r=>{if(!closing)io.to(r.code).emit('room',publicRoom(r));};
  const auth=(r,secret,host=false)=>{const p=r.players.find(p=>matches(p.tokenHash,secret));if(!p||host&&p!==r.players[0])throw fault('You do not have permission for this action',403);return p;};
  const readAuth=(r,secret)=>{if(matches(r.spectatorHash,secret))return {spectator:true};const p=auth(r,secret);return {spectator:false,handle:p.handle};};
- const account=(secret,required=true)=>{const a=store.session(secret);if((required||secret)&&!a)throw fault('Verify your Codeforces handle first.',401);return a;};
+ const account=(secret,required=true)=>{const a=store.session(secret);if((required||secret)&&!a)throw fault('Sign in with Codeforces first.',401);return a;};
  const route=fn=>(req,res,next)=>Promise.resolve().then(()=>fn(req,res)).catch(next);
  const saveEmit=(r,kind,details,submissions)=>{save(r,kind,details,submissions);emit(r);return r;};
  function joinResponse(r,p,secret){return {token:secret,handle:p.handle,room:publicRoom(r)}}
  // Identity proof is bound to a random, expiring challenge, not simply a declared handle.
- app.post('/api/account/challenge',route((req,res)=>res.status(201).json(store.beginChallenge(validHandle(req.body.handle)))));
- app.post('/api/account/verify',route(async(req,res)=>{const c=store.useChallenge(req.body.challenge),p=await cf.profile(c.handle);res.json(store.completeChallenge(c,p));}));
+ app.post('/api/account/challenge',route((req,res)=>{if(!legacyVerification||oidc)throw fault('Profile-edit verification has been retired. Sign in with Codeforces instead.',410);res.status(201).json(store.beginChallenge(validHandle(req.body.handle)));}));
+ app.post('/api/account/verify',route(async(req,res)=>{if(!legacyVerification||oidc)throw fault('Profile-edit verification has been retired. Sign in with Codeforces instead.',410);const c=store.useChallenge(req.body.challenge),p=await cf.profile(c.handle);res.json(store.completeChallenge(c,p));}));
+ app.get('/api/auth/codeforces/status',route((req,res)=>res.json({enabled:!!oidc,startUrl:oidc?oidc.config.origin+'/api/auth/codeforces/start':null})));
+ app.get('/api/auth/codeforces/start',route((req,res)=>{
+   if(!oidc)throw fault('Codeforces sign-in is not configured on this server yet.',503);
+   const {state,url}=oidc.begin();
+   res.setHeader('Set-Cookie',[oidcCookie(stateCookie,state,600,oidc.config.secure),oidcCookie(handoffCookie,'',0,oidc.config.secure)]);
+   res.redirect(303,url);
+ }));
+ app.get('/api/auth/codeforces/callback',route(async(req,res)=>{
+   if(!oidc)throw fault('Codeforces sign-in is not configured on this server yet.',503);
+   const clear=oidcCookie(stateCookie,'',0,oidc.config.secure);
+   try{
+     const ticket=await oidc.finish({state:req.query.state,cookie:readCookie(req.headers.cookie,stateCookie),code:req.query.code,providerError:req.query.error});
+     res.setHeader('Set-Cookie',[clear,oidcCookie(handoffCookie,ticket,120,oidc.config.secure)]);
+     res.redirect(303,oidc.config.origin+'/?cf_auth=success#account');
+   }catch(e){
+     res.setHeader('Set-Cookie',[clear,oidcCookie(handoffCookie,'',0,oidc.config.secure)]);
+     // No provider details, codes, secrets or tokens in the browser URL.
+     const authError=e.status===401||e.status===410?'cancelled':'failed';
+     console.warn('Codeforces sign-in callback failed: '+(e.status||500));
+     res.redirect(303,oidc.config.origin+'/?cf_auth='+authError+'#account');
+   }
+ }));
+ app.post('/api/auth/codeforces/session',route((req,res)=>{
+   if(!oidc)throw fault('Codeforces sign-in is not configured on this server yet.',503);
+   if(req.get('origin')!==oidc.config.origin||req.get('sec-fetch-site')&&req.get('sec-fetch-site')!=='same-origin')throw fault('Sign-in must be completed from CodeArena.',403);
+   const ticket=readCookie(req.headers.cookie,handoffCookie);
+   res.setHeader('Set-Cookie',oidcCookie(handoffCookie,'',0,oidc.config.secure));
+   const identity=oidc.redeem(ticket);
+   res.json(store.signInOidc(identity));
+ }));
  app.get('/api/account',route((req,res)=>res.json(account(bearer(req)))));
  app.post('/api/account/logout',route((req,res)=>{store.signOut(bearer(req));res.json({ok:true});}));
  app.get('/api/account/matches',route((req,res)=>res.json({matches:store.matches(account(bearer(req)).key)})));
@@ -63,10 +95,16 @@ export function createArena({file=resolve(root,'data/arena.sqlite'),cf=makeCF(),
    if(planBusy.size>=4)throw fault('Practice planner is busy. Retry shortly.',429);
    planBusy.add(id);
    try{
-     const [profile,catalog,history]=await Promise.all([cf.profile(handle),cf.catalog(),cf.history(handle)]);
+     const profile=await cf.profile(handle);
+     const catalog=await cf.catalog();
+     const history=await cf.history(profile.handle);
      const data={handle:profile.handle,rank:profile.rank,actualRating:profile.rating,...practicePlan(catalog,history,{rating:profile.rating??1200,now:now()})};
      if(plans.size>=100)plans.delete(plans.keys().next().value);
      plans.set(id,{data,until:now()+600});res.json(data);
+   }catch(e){
+     // A previous successful, real-data plan can still be reviewed. It is
+     // explicitly stale, never a substitute for live scoring or room setup.
+     if(e.retryable===true&&cached&&now()-cached.data.generatedAt<=86400){res.json({...cached.data,stale:true,cacheWarning:e.message});}else throw e;
    }finally{planBusy.delete(id);}
  }));
  app.post('/api/rooms',route((req,res)=>{
@@ -199,7 +237,7 @@ export function createArena({file=resolve(root,'data/arena.sqlite'),cf=makeCF(),
  });
  app.use(express.static(resolve(root,'dist')));
  app.get('/',(req,res)=>existsSync(resolve(root,'dist/index.html'))?res.sendFile(resolve(root,'dist/index.html')):res.status(503).send('Run npm run build or use Vite dev server.'));
- app.use((e,req,res,next)=>res.status(e.status||502).json({error:e.message||'Unexpected error'}));
+ app.use((e,req,res,next)=>res.status(e.status||502).json({error:e.message||'Unexpected error',...(typeof e.code==='string'&&e.code.startsWith('CF_')?{code:e.code,retryable:e.retryable}:{} )}));
  const runDue=async()=>{
    if(scheduling||closing)return;scheduling=true;
    try{
@@ -214,7 +252,7 @@ export function createArena({file=resolve(root,'data/arena.sqlite'),cf=makeCF(),
  return {server,io,db:store.db,store,runDue,close:()=>{closing=true;clearInterval(timer);io.close();store.close();}};
 }
 if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url)){
- const arena=createArena({file:process.env.ARENA_DB||resolve(root,'data/arena.sqlite')});
+ const arena=createArena({file:process.env.ARENA_DB||resolve(root,'data/arena.sqlite'),oidcConfig:readOidcConfig(root)});
  arena.server.listen(Number(process.env.PORT||31951),process.env.HOST||'127.0.0.1',()=>console.log('CodeArena listening on port '+arena.server.address().port));
  for(const sig of ['SIGINT','SIGTERM'])process.on(sig,()=>{arena.close();process.exit(0);});
 }

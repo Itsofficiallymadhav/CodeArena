@@ -10,7 +10,7 @@ export type AccountSession={token:string,expires:number,account:Account};
 export type Match={code:string,status:string,updatedAt:number,mode:string,ranked:boolean,demo:boolean,players:string[],start:number|null,end:number|null,count:number};
 export type Frame={at:number,elapsed:number,points:Record<string,number>,event:null|{handle:string,problem:string,name:string,points:number,id:number,time:number}};
 export type Replay={frames:Frame[],players:(ScoreRow&{accuracy:number|null,firstSolve:number|null})[],totalAttempts:number,totalClaims:number,ratings:RatingChange[],events:{revision:number,kind:string,at:number,details:Record<string,unknown>}[],submissions:{id:number,handle:string,problem:string,time:number,verdict:string|null}[]};
-export type Plan={handle:string,rank:string|null,actualRating:number|null,profileRating:number,windowDays:number,attempts:number,attempted:number,solved:number,topics:{tag:string,attempted:number,solved:number,attempts:number,mastery:number}[],recommendations:{id:string,name:string,rating:number,tags:string[],url:string,level:string,reason:string}[],generatedAt:number};
+export type Plan={handle:string,rank:string|null,actualRating:number|null,profileRating:number,windowDays:number,attempts:number,attempted:number,solved:number,topics:{tag:string,attempted:number,solved:number,attempts:number,solveRate?:number,mastery:number}[],recommendations:{id:string,name:string,rating:number,tags:string[],url:string,level:string,reason:string}[],generatedAt:number,stale?:boolean,cacheWarning?:string};
 export type Page='arena'|'training'|'history'|'rankings'|'account';
 
 export type FocusPreset={handle:string,min:number,max:number,tags:string[],count:number};

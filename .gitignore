@@ -4,3 +4,6 @@ data/
 *.sqlite*
 .env
 .DS_Store
+
+# Private owner instructions (never publish)
+AGENTS.local.md

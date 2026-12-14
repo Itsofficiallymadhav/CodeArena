@@ -17,6 +17,7 @@ export function openStore(file,{now=unix}={}){
  CREATE INDEX IF NOT EXISTS submission_order ON submissions(room_code,submitted_at,submission_id);
  CREATE TABLE IF NOT EXISTS room_events(id INTEGER PRIMARY KEY,room_code TEXT NOT NULL REFERENCES rooms(code),revision INTEGER NOT NULL,kind TEXT NOT NULL,occurred_at INTEGER NOT NULL,details TEXT NOT NULL, UNIQUE(room_code,revision));
  CREATE TABLE IF NOT EXISTS accounts(handle_key TEXT PRIMARY KEY,handle TEXT NOT NULL,verified_at INTEGER NOT NULL,rating INTEGER NOT NULL DEFAULT 1200,games INTEGER NOT NULL DEFAULT 0,wins INTEGER NOT NULL DEFAULT 0,draws INTEGER NOT NULL DEFAULT 0);
+ CREATE TABLE IF NOT EXISTS oidc_identities(subject TEXT PRIMARY KEY,handle_key TEXT NOT NULL UNIQUE REFERENCES accounts(handle_key));
  CREATE TABLE IF NOT EXISTS sessions(token_hash TEXT PRIMARY KEY,handle_key TEXT NOT NULL REFERENCES accounts(handle_key),expires INTEGER NOT NULL);
  CREATE TABLE IF NOT EXISTS challenges(id_hash TEXT PRIMARY KEY,handle TEXT NOT NULL,proof TEXT NOT NULL,expires INTEGER NOT NULL,attempts INTEGER NOT NULL DEFAULT 0);
  CREATE TABLE IF NOT EXISTS memberships(room_code TEXT NOT NULL REFERENCES rooms(code),handle_key TEXT NOT NULL REFERENCES accounts(handle_key),PRIMARY KEY(room_code,handle_key));
@@ -96,21 +97,39 @@ export function openStore(file,{now=unix}={}){
    db.prepare('UPDATE challenges SET attempts=attempts+1 WHERE id_hash=?').run(id);
    return c;
  }
+ function newSession(handleKey){
+   const secret=token(),expires=now()+86400*7;
+   db.prepare('DELETE FROM sessions WHERE expires<=?').run(now());
+   db.prepare('INSERT INTO sessions VALUES(?,?,?)').run(digest(secret),handleKey,expires);
+   return {token:secret,expires,account:accountView(db.prepare('SELECT * FROM accounts WHERE handle_key=?').get(handleKey))};
+ }
+ function signInOidc({subject,handle}){
+   if(typeof subject!=='string'||!subject||subject.length>255||typeof handle!=='string'||!/^[A-Za-z0-9_.-]{3,24}$/.test(handle))throw fault('Invalid verified Codeforces identity.',400);
+   const handleKey=handle.toLowerCase();
+   return tx(()=>{
+     const bySubject=db.prepare('SELECT handle_key FROM oidc_identities WHERE subject=?').get(subject);
+     const byHandle=db.prepare('SELECT subject FROM oidc_identities WHERE handle_key=?').get(handleKey);
+     // Never silently merge or reassign an already-linked identity, including
+     // after a handle rename. Existing legacy accounts can be linked once.
+     if(bySubject&&bySubject.handle_key!==handleKey||byHandle&&byHandle.subject!==subject)throw fault('This Codeforces identity conflicts with an existing account. Contact the CodeArena operator.',409);
+     db.prepare('INSERT INTO accounts(handle_key,handle,verified_at) VALUES(?,?,?) ON CONFLICT(handle_key) DO UPDATE SET handle=excluded.handle,verified_at=excluded.verified_at').run(handleKey,handle,now());
+     if(!bySubject)db.prepare('INSERT INTO oidc_identities(subject,handle_key) VALUES(?,?)').run(subject,handleKey);
+     return newSession(handleKey);
+   });
+ }
  function completeChallenge(c,profile){
    if(profile.handle.toLowerCase()!==c.handle.toLowerCase()||String(profile.organization??'').trim()!==c.proof)throw fault('Verification text was not found. Check the public Organization field and retry.',409);
    return tx(()=>{
      const consumed=db.prepare('DELETE FROM challenges WHERE id_hash=? AND expires>?').run(c.id_hash,now());
      if(!consumed.changes)throw fault('Challenge expired or was already used.',410);
      const handle=profile.handle,handleKey=handle.toLowerCase();
+     if(db.prepare('SELECT 1 FROM oidc_identities WHERE handle_key=?').get(handleKey))throw fault('Sign in with Codeforces to access this account.',409);
      db.prepare('INSERT INTO accounts(handle_key,handle,verified_at) VALUES(?,?,?) ON CONFLICT(handle_key) DO UPDATE SET handle=excluded.handle,verified_at=excluded.verified_at').run(handleKey,handle,now());
-     const secret=token(),expires=now()+86400*7;
-     db.prepare('DELETE FROM sessions WHERE expires<=?').run(now());
-     db.prepare('INSERT INTO sessions VALUES(?,?,?)').run(digest(secret),handleKey,expires);
-     return {token:secret,expires,account:accountView(db.prepare('SELECT * FROM accounts WHERE handle_key=?').get(handleKey))};
+     return newSession(handleKey);
    });
  }
  return {db,get,save,exists:code=>!!db.prepare('SELECT 1 FROM rooms WHERE code=?').get(code),due:()=>db.prepare("SELECT code FROM rooms WHERE status='active' AND next_sync<=? ORDER BY next_sync LIMIT 20").all(now()).map(r=>r.code),
-  session,beginChallenge,useChallenge,completeChallenge,signOut:secret=>{if(typeof secret==='string')db.prepare('DELETE FROM sessions WHERE token_hash=?').run(digest(secret));},
+  session,beginChallenge,useChallenge,completeChallenge,signInOidc,signOut:secret=>{if(typeof secret==='string')db.prepare('DELETE FROM sessions WHERE token_hash=?').run(digest(secret));},
   ratingChanges:code=>db.prepare('SELECT a.handle, before_rating AS before, after_rating AS after, outcome FROM rating_changes c JOIN accounts a ON a.handle_key=c.handle_key WHERE room_code=?').all(code),
   events:code=>db.prepare('SELECT revision,kind,occurred_at AS at,details FROM room_events WHERE room_code=? ORDER BY revision DESC LIMIT 100').all(code).reverse().map(r=>({...r,details:JSON.parse(r.details)})),
   matches:account=>db.prepare('SELECT r.code,r.status,r.updated_at AS updatedAt,r.data FROM memberships m JOIN rooms r ON m.room_code=r.code WHERE m.handle_key=? ORDER BY r.updated_at DESC LIMIT 50').all(account).map(({data,...row})=>{const r=JSON.parse(data);return {...row,mode:r.mode,ranked:r.ranked,demo:r.demo,players:r.players.map(p=>p.handle),start:r.start,end:r.end,count:r.count};}),

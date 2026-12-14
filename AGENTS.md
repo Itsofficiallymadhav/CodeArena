@@ -10,3 +10,5 @@
 - Preserve normalized submission and rating ledgers, revision checks and atomic finalization.
 - Test delayed judging, failed external calls and room recovery alongside happy paths.
 - Mark local simulations, real API verification and production claims distinctly.
+
+- If AGENTS.local.md exists, follow its private owner instructions over conflicting design guidance.

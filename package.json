@@ -14,7 +14,10 @@
     "test": "node --test test/*.test.mjs",
     "benchmark": "node test/benchmark.mjs",
     "smoke:live": "node test/live-smoke.mjs",
-    "preview:local": "node scripts/local-start.mjs"
+    "preview:local": "node scripts/local-start.mjs",
+    "doctor:live": "node test/live-doctor.mjs",
+    "preview:restart": "node scripts/local-restart.mjs",
+    "oauth:setup": "node scripts/oauth-setup.mjs"
   },
   "dependencies": {
     "@fontsource-variable/archivo": "^5.3.1",

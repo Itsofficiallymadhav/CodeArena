@@ -31,7 +31,7 @@ export function score(room, history) {
   const players=new Map(rows.map(r=>[r.handle,r])), byProblem=new Map(room.problems.map(p=>[p.id,[]]));
   const seen=new Set();
   for(const s of history){
-    if(!Number.isFinite(s.id)||seen.has(s.id)||s.time<room.start||s.time>=room.end||!players.has(s.handle)||!byProblem.has(s.problem))continue;
+    if(!Number.isSafeInteger(s.id)||!Number.isFinite(s.time)||seen.has(s.id)||s.time<room.start||s.time>=room.end||!players.has(s.handle)||!byProblem.has(s.problem))continue;
     seen.add(s.id);byProblem.get(s.problem).push(s);players.get(s.handle).attempts++;
     if(s.verdict==='OK')players.get(s.handle).accepted++;
   }

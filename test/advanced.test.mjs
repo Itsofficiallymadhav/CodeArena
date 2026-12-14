@@ -13,7 +13,7 @@ import {makeCF} from '../server/cf.mjs';
 import {practicePlan} from '../server/planner.mjs';
 const catalog=Array.from({length:30},(_,i)=>({contestId:100+i,index:'A',name:'Problem '+i,rating:800+(i%7)*100,type:'PROGRAMMING',tags:[['dp','math','greedy','strings'][i%4]]}));
 const fixture=async(opts={})=>{
- const arena=createArena({file:':memory:',syncInterval:60000,...opts});
+ const arena=createArena({file:':memory:',syncInterval:60000,legacyVerification:true,...opts});
  await new Promise(r=>arena.server.listen(0,'127.0.0.1',r));
  const url='http://127.0.0.1:'+arena.server.address().port;
  const req=async(path,body,secret)=>{const r=await fetch(url+'/api'+path,{method:body?'POST':'GET',headers:{'Content-Type':'application/json',...(secret?{Authorization:'Bearer '+secret}:{})},body:body?JSON.stringify(body):undefined});return {status:r.status,data:await r.json()}};
