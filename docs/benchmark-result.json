@@ -1,0 +1,19 @@
+{
+  "date": "2026-12-14",
+  "runtime": "Node.js 26.13.1",
+  "scenario": "local loopback, on-disk SQLite WAL, 10 simultaneous score writes per wave, simulated verdicts",
+  "rooms": 10,
+  "connections": 100,
+  "scoreUpdates": 160,
+  "expectedDeliveries": 1600,
+  "deliveries": 1600,
+  "unexpectedDeliveries": 0,
+  "persistedSubmissions": 160,
+  "p50_ms": 7.566,
+  "p95_ms": 9.616,
+  "p99_ms": 13.485,
+  "max_ms": 14.777,
+  "wall_ms": 160.46,
+  "updates_per_second": 997.1,
+  "notes": "One measured local run; not production throughput or public API latency. Repeat npm run benchmark to obtain machine-specific results."
+}

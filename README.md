@@ -1,46 +1,69 @@
 # CodeArena
 
-Independent competitive programming practice rooms. Create a 2–4 player room, choose a rating range and contest format, share the code, and submit solutions on Codeforces. A separate offline simulation allows anyone to exercise the full scoring interface without calling Codeforces.
+**Independent multiplayer competitive programming workspace.** Create a contest from archived Codeforces problems, race friends in Lockout or Classic mode, review submission history, and generate a personal training plan. This is an original implementation of the general practice-room idea, with no inherited application source code.
 
-## Run locally
+## Start in under a minute
 
-Node.js 22.13+ (built-in SQLite).
+Requires Node.js 22.13+ (Node's built-in SQLite). Tested locally with Node 26.
 
 ```sh
-npm install
+npm ci
 npm run build
 npm start
 ```
 
-Open http://127.0.0.1:31951. For development, run npm run server and npm run dev in separate terminals.
+Open **http://127.0.0.1:31951**. Choose **Try demo** to exercise scoring, delayed judging, standings, results, replay and the audit log without external dependencies. For live play, create with a public handle and share the room code; participants submit solutions on the original Codeforces problem pages.
 
-## Features
+For development run `npm run server` and `npm run dev` in separate terminals. `PORT`, `HOST`, and `ARENA_DB` support an alternative bind address and persistent storage location; default is local loopback and `data/arena.sqlite`.
 
-- Lockout and classic scoring, 3–8 problems, 5–90 minute rounds, configurable difficulty bounds.
-- Mutually unsolved problem selection based on each player's accepted Codeforces history. Unique contest/index IDs prevent name collisions.
-- Server-side scoring uses submission creation time and ID to break same-second claims. Earlier pending verdicts block premature claims. Live submissions are reconciled on refresh and every 20 seconds; after a 30-second grace period the result can finalize once relevant verdicts settle.
-- Room-scoped Socket.IO broadcasts, server-issued access tokens and host-only starting.
-- SQLite WAL persistence of room settings, participants, problem selections and scores; refresh/restart recovery.
-- Explicit offline demo, post-contest summary and JSON result export.
+## What it does
 
-## Architecture
+- 2–4 participant casual rooms, two formats, 3–8 problems, 5–90 minute contests, rating ladder and optional topic constraints.
+- Fair problem selection excluding previously accepted solves across all players; only finished contests, distinct problem identities and names.
+- Deterministic server-side scoring, pending-verdict handling, ordered submission ledger, room-scoped Socket.IO broadcasts, incremental and periodic full reconciliation.
+- Verified 1v1 ranked duels with one-use profile proof, expiring sessions, atomic Elo updates and persistent account match history.
+- Live read-only spectator links, rotation and access revocation, room reconnect/resume, exportable results.
+- Interactive score-time replay, per-problem topics after finalization, submission accuracy, immutable ordered submission IDs and revisioned audit log.
+- Personalized practice planner using 90-day topic evidence, recency decay and Bayesian smoothing heuristic; full accepted history excluded; a suggested focus room can be opened from the plan.
+- Original responsive UI with self-hosted licensed fonts, keyboard-accessible controls, honest data displays, no AI-generated decoration.
 
-React/TypeScript UI → Express REST + Socket.IO → scoring engine + SQLite. Public Codeforces API calls are globally serialized with a 2.1-second interval, in-flight deduplication, a one-hour problem catalog cache and paginated submission history. Each server event is scoped to an authorized room.
+## Technical stack
 
-The application was implemented independently in this repository, inspired by the general lockout format and public Codeforces API documentation. No complete existing application or baseline source files were copied. Standard dependencies retain their respective licenses. Codeforces is an independent external service; this is unofficial.
+React, TypeScript, Vite, Node.js, Express, Socket.IO, SQLite WAL, Codeforces REST API. See [architecture and tradeoffs](docs/ARCHITECTURE.md) and [design system](DESIGN.md).
 
-## Verification
+## Evidence
 
 ```sh
 npm test
 npm run benchmark
+# Optional real network smoke check (public, read-only API; no code submission):
+npm run smoke:live -- PUBLIC_HANDLE_1 PUBLIC_HANDLE_2
 ```
 
-6 automated cases cover problem selection, deterministic lockout, pending verdicts, classic scoring, room authorization, persistence and live/demo isolation. Initial local benchmark: 20 simultaneous socket connections subscribed to one simulated contest, 16 score changes, 320/320 event deliveries, p50 1.149 ms, p95 2.579 ms (local loopback, in-memory SQLite, no external API in benchmark). These are development measurements, not production or external API performance. The external API client was separately checked against the real Codeforces catalog (11,585 problems) and the seven-day submission history of a public practice handle (15 submissions at the time of testing). A complete live contest with independent participants is still to be exercised.
+| Check | Result |
+| --- | --- |
+| Automated tests | 20 passing (selection, scoring, identity, persistence, retry, replay, ranked finalization, spectator isolation and API behavior) |
+| Local multi-room benchmark | 100 connected clients across 10 independent rooms |
+| Score writes / delivery | 160 simulated submissions persisted; 1,600/1,600 expected deliveries; zero cross-room deliveries |
+| Local latency | 7.566 ms p50; 9.616 ms p95; 13.485 ms p99 |
+| Local write throughput | 997.1 score updates/sec in the measured 160.46 ms window |
+| Real Codeforces integration | Retrieved 11,585 finished-contest catalog problems and 141 public submissions; generated six practice recommendations across 15 observed topics; real two-handle room start and real read-only submission synchronization succeeded |
+| Dependency audit | 0 known advisories reported by npm audit after compatible upgrades |
+| Browser verification | desktop lobby, delayed-verdict demo, results replay, real-data Training Lab; 390px layout check with no page overflow |
 
-## Limits
+Benchmark executed on local loopback with on-disk SQLite WAL, ten concurrent room writes per wave and ten subscribed clients per room. Simulated verdicts, no external API latency in benchmark; no production traffic or actual users claimed. Re-run results vary by machine. Live API smoke checks are separate from the benchmark.
 
-- Handles are user-declared, not verified ownership; intended for practice with friends.
-- Live mode depends on the public Codeforces API. Code is submitted and judged on Codeforces, not executed by this service.
-- SQLite is a local single-process database; PostgreSQL, rate limits for public clients, HTTPS/authentication, and multi-instance deployment are future work. Do not expose the development server publicly.
-- Demo uses real problem links and simulated verdicts, never generated live results.
+## Packaging
+
+A CI workflow checks Node 22 and 24 builds, tests and benchmark on GitHub pushes/PRs. A multi-stage Dockerfile is provided for portable builds (Docker was not available in this workspace, so the image has not been built here).
+
+```sh
+docker build -t codearena .
+docker run --rm -p 127.0.0.1:31951:31951 -v codearena-data:/app/data codearena
+```
+
+Keep local use on loopback. Before public deployment, configure TLS, storage backups, deployment-wide limits and abuse monitoring; see the architecture limitations. Code is submitted and judged on Codeforces, not executed by CodeArena.
+
+## Credits and independence
+
+Inspired by general competitive programming lockout formats and the public [Codeforces API documentation](https://codeforces.com/apiHelp). Standard open-source dependencies and fonts retain their respective licenses. Design-reference repositories and how their guidance was applied are documented in [DESIGN.md](DESIGN.md). No third-party application source was copied. CodeArena is unofficial and not affiliated with Codeforces.
