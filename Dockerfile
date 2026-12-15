@@ -16,5 +16,4 @@ COPY --from=build /app/dist ./dist
 COPY server ./server
 USER node
 EXPOSE 31951
-VOLUME ["/app/data"]
 CMD ["node","server/index.mjs"]
