@@ -16,6 +16,7 @@ import {Icon,Mark} from './icons';
 import type {IconName} from './icons';
 import type {AccountSession,Page,Room,Session,FocusPreset} from './types';
 import {accountKey,api,getStored,readAccount,remember,roomKey} from './client';
+import {cleanReferral} from './url';
 
 type Route='home'|LegalKind|Page;
 function getRoute(hasSession:boolean):Route{const hash=window.location.hash.slice(1);if(['home','terms','privacy','arena','training','history','rankings','account'].includes(hash))return hash as Route;return hasSession||hash.startsWith('watch=')?'arena':'home';}
@@ -57,4 +58,6 @@ function App(){
  {globalError&&<p className="notice error global-error" role="alert">{globalError}</p>}{current?<RoomView room={room} session={session} connected={connected} now={now} onPost={post} busy={busy} error={error} leave={leave}/>:page==='arena'?<Lobby initialMode={initialMode} preset={preset} account={account} onEnter={enter} onAccount={()=>setPage('account')} onHistory={()=>setPage('history')}/>:page==='training'?<Training onDemo={openDemo} account={account} onFocus={p=>{leave();setPreset(p);setPage("arena")}}/>:page==='history'?<History account={account} onEnter={enter} onAccount={()=>setPage('account')}/>:page==='rankings'?<Rankings onArena={()=>{leave();setPage('arena')}}/>:<AccountPage account={account} change={changeAccount}/>}
  <footer className="main-footer"><span>CodeArena · Practice together</span><div><button onClick={()=>navigate('home')}>Home</button><button onClick={()=>navigate('terms')}>Terms</button><button onClick={()=>navigate('privacy')}>Privacy</button></div><span>Not affiliated with Codeforces</span></footer></div></div>
 }
+const cleanUrl=cleanReferral(window.location.href);
+if(cleanUrl!==window.location.href)window.history.replaceState(window.history.state,'',cleanUrl);
 createRoot(document.getElementById('root')!).render(<App/>);
