@@ -142,3 +142,24 @@ Keep local use on loopback. Before public deployment, configure TLS, storage bac
 ## Credits and independence
 
 Inspired by general competitive programming lockout formats and the public [Codeforces API documentation](https://codeforces.com/apiHelp). Standard open-source dependencies and fonts retain their respective licenses. Design-reference repositories and how their guidance was applied are documented in [DESIGN.md](DESIGN.md). No third-party application source was copied. CodeArena is unofficial and not affiliated with Codeforces.
+
+
+## Railway deployment (single service)
+
+Deploy this repository from GitHub as a Dockerfile-based service. The image
+contains the built React app, original public artwork and the Node.js API.
+Use one replica: the SQLite database, match scheduler and Socket.IO room state
+are intentionally local to that process.
+
+- Attach one persistent volume at `/app/data`; set `ARENA_DB=/app/data/arena.sqlite`.
+- Set `HOST=0.0.0.0` and let Railway supply `PORT`.
+- Railway volumes are mounted as root. If using the image's non-root default,
+  set the documented Railway service variable `RAILWAY_RUN_UID=0` to allow
+  writes to the mounted volume; do not expose the database on the public web.
+- Set the health check path to `/api/health` and generate an HTTPS domain.
+- OAuth is optional for casual use. For public sign-in, register a separate
+  Codeforces OAuth application for the exact public HTTPS callback
+  `/api/auth/codeforces/callback`. Set the three `CF_OIDC_*` variables as
+  private service secrets. Do not upload local data or credentials.
+- Verify guest/demo, real public practice and multiplayer sync after deployment.
+  Free-plan sleep and resource quotas may affect availability.

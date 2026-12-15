@@ -4,6 +4,7 @@ COPY package.json package-lock.json ./
 RUN npm ci
 COPY index.html tsconfig.json vite.config.mjs ./
 COPY src ./src
+COPY public ./public
 RUN npm run build
 
 FROM node:24-bookworm-slim AS runtime
