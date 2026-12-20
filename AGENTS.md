@@ -11,4 +11,5 @@
 - Test delayed judging, failed external calls and room recovery alongside happy paths.
 - Mark local simulations, real API verification and production claims distinctly.
 
-- If AGENTS.local.md exists, follow its private owner instructions over conflicting design guidance.
+- Follow the approved task scope and keep changes focused.
+- Update DESIGN.md in the same change when approved visual or interaction requirements change the design system.

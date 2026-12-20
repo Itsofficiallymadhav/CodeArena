@@ -3,7 +3,7 @@ export type Claim={handle:string,time:number,id:number};
 export type Problem={id:string,name:string,rating:number,points:number,url:string,claims:Claim[],pending:boolean,attempts:number,tags?:string[]};
 export type ScoreRow={handle:string,points:number,solves:number,last:number|null,rank:number,attempts:number,accepted:number};
 export type RatingChange={handle:string,before:number,after:number,outcome:number};
-export type Room={code:string,revision:number,mode:'lockout'|'classic',demo:boolean,ranked:boolean,min:number,max:number,count:number,duration:number,status:'lobby'|'active'|'review'|'finished',start:number|null,end:number|null,completedAt:number|null,players:Player[],host:string,problems:Problem[],leaderboard:ScoreRow[],lastSync:number|null,nextSync:number,error:string|null,serverTime:number,syncing:boolean,focusTags:string[],ratings:RatingChange[]};
+export type Room={code:string,spectatorActive:boolean,revision:number,mode:'lockout'|'classic',demo:boolean,ranked:boolean,min:number,max:number,count:number,duration:number,status:'lobby'|'active'|'review'|'finished',start:number|null,end:number|null,completedAt:number|null,resignedBy:string|null,players:Player[],host:string,problems:Problem[],leaderboard:ScoreRow[],lastSync:number|null,nextSync:number,error:string|null,serverTime:number,syncing:boolean,focusTags:string[],ratings:RatingChange[]};
 export type Session={token:string,handle:string,room:Room,spectator?:boolean};
 export type Account={handle:string,verifiedAt:number,rating:number,games:number,wins:number,draws:number};
 export type AccountSession={token:string,expires:number,account:Account};
@@ -14,3 +14,5 @@ export type Plan={handle:string,rank:string|null,actualRating:number|null,profil
 export type Page='arena'|'training'|'history'|'rankings'|'account';
 
 export type FocusPreset={handle:string,min:number,max:number,tags:string[],count:number};
+export type SearchProblem={id:string,name:string,rating:number|null,tags:string[],url:string};
+export type RangeSet={recommendations:(SearchProblem&{rating:number,source:'all'|'tle'})[]};

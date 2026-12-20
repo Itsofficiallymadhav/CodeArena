@@ -7,7 +7,8 @@ export const token=()=>randomBytes(24).toString('hex');
 export const digest=s=>createHash('sha256').update(s).digest('hex');
 export const matches=(hash,secret)=>typeof hash==='string'&&/^[a-f0-9]{64}$/.test(hash)&&typeof secret==='string'&&/^[a-f0-9]{48}$/.test(secret)&&timingSafeEqual(Buffer.from(hash,'hex'),Buffer.from(digest(secret),'hex'));
 export const unix=()=>Math.floor(Date.now()/1000);
-export const fault=(message,status=400)=>Object.assign(Error(message),{status});
+export class PublicFault extends Error {}
+export const fault=(message,status=400)=>Object.assign(new PublicFault(message),{status});
 export function openStore(file,{now=unix}={}){
  if(file!==':memory:')mkdirSync(dirname(file),{recursive:true});
  const db=new DatabaseSync(file);
@@ -55,8 +56,12 @@ export function openStore(file,{now=unix}={}){
    if(db.prepare('SELECT 1 FROM rating_changes WHERE room_code=?').get(r.code))return;
    const players=r.players.map(p=>db.prepare('SELECT * FROM accounts WHERE handle_key=?').get(p.account));
    if(players.some(p=>!p))return;
-   const board=score(r,r.history).rows,first=board.find(p=>p.handle===r.players[0].handle),second=board.find(p=>p.handle===r.players[1].handle);
-   const outcome=first.rank===second.rank ? 0.5 : first.rank===1 ? 1 : 0;
+   let outcome;
+   if(r.resigned)outcome=r.players[0].handle===r.resigned?0:1;
+   else{
+     const board=score(r,r.history).rows,first=board.find(p=>p.handle===r.players[0].handle),second=board.find(p=>p.handle===r.players[1].handle);
+     outcome=first.rank===second.rank ? 0.5 : first.rank===1 ? 1 : 0;
+   }
    const next=elo(players[0].rating,players[1].rating,outcome);
    players.forEach((p,i)=>{
      const result=i?1-outcome:outcome;

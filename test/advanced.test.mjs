@@ -10,13 +10,13 @@ import {createArena,demoCatalog} from '../server/index.mjs';
 import {openStore,digest,token,matches} from '../server/store.mjs';
 import {score,selectProblems,replay,elo,key} from '../server/rules.mjs';
 import {makeCF} from '../server/cf.mjs';
-import {practicePlan} from '../server/planner.mjs';
+import {practicePlan,rangePlan} from '../server/planner.mjs';
 const catalog=Array.from({length:30},(_,i)=>({contestId:100+i,index:'A',name:'Problem '+i,rating:800+(i%7)*100,type:'PROGRAMMING',tags:[['dp','math','greedy','strings'][i%4]]}));
 const fixture=async(opts={})=>{
  const arena=createArena({file:':memory:',syncInterval:60000,legacyVerification:true,...opts});
  await new Promise(r=>arena.server.listen(0,'127.0.0.1',r));
  const url='http://127.0.0.1:'+arena.server.address().port;
- const req=async(path,body,secret)=>{const r=await fetch(url+'/api'+path,{method:body?'POST':'GET',headers:{'Content-Type':'application/json',...(secret?{Authorization:'Bearer '+secret}:{})},body:body?JSON.stringify(body):undefined});return {status:r.status,data:await r.json()}};
+ const req=async(path,body,secret,method=body?'POST':'GET')=>{const r=await fetch(url+'/api'+path,{method,headers:{'Content-Type':'application/json',...(secret?{Authorization:'Bearer '+secret}:{})},body:body?JSON.stringify(body):undefined});return {status:r.status,data:await r.json()}};
  const ok=async(...args)=>{const result=await req(...args);assert.ok(result.status<300,JSON.stringify(result));return result.data;};
  return {arena,url,req,ok};
 };
@@ -131,7 +131,7 @@ test('scheduler backoff preserves old ledger and completes with a clean second s
   const a=await f.ok('/rooms',{handle:'alice',count:3,duration:5});await f.ok('/rooms/'+a.room.code+'/join',{handle:'bob'});const r=await f.ok('/rooms/'+a.room.code+'/start',{token:a.token});
   const p=r.problems[0];now=r.start+20;hist.set('alice',[submission('alice',p,1,r.start+4)]);
   await f.arena.runDue();const before=await f.ok('/rooms/'+r.code,undefined,a.token);assert.equal(before.leaderboard[0].points,p.points);
-  now+=20;fail=true;await f.arena.runDue();const failed=await f.ok('/rooms/'+r.code,undefined,a.token);assert.equal(failed.leaderboard[0].points,p.points);assert.equal(failed.error,'Temporary API error');assert.ok(failed.nextSync>now);
+  now+=20;fail=true;await f.arena.runDue();const failed=await f.ok('/rooms/'+r.code,undefined,a.token);assert.equal(failed.leaderboard[0].points,p.points);assert.equal(failed.error,'Unexpected server error.');assert.ok(failed.nextSync>now);
   now=failed.nextSync;fail=false;await f.arena.runDue();assert.equal((await f.ok('/rooms/'+r.code,undefined,a.token)).error,null);
  }finally{f.arena.close()}
 });
@@ -148,6 +148,64 @@ test('spectator is read-only, rotated links cannot read or subscribe, no raw tok
  const meta=f.arena.db.prepare('SELECT data FROM rooms WHERE code=?').get(r.code).data;
  assert.ok(!meta.includes(a.token)&&!meta.includes(invite.token));
  }finally{s?.disconnect();f.arena.close()}
+});
+test('only the host can create and revoke spectator links, with room-scoped socket disconnect',async()=>{
+ const f=await fixture(),sockets=[];
+ try{
+   const host=await f.ok('/rooms',{handle:'Alice'}),code=host.room.code,path='/rooms/'+code;
+   const player=await f.ok(path+'/join',{handle:'Bob'});
+   assert.equal(host.room.spectatorActive,false);
+   const invite=await f.ok(path+'/spectator',{token:host.token});
+   const revoke=token=>f.req(path+'/spectator',{token},undefined,'DELETE');
+   for(const secret of [invite.token,player.token,token(),null,123,{},'']){
+     assert.equal((await f.req(path+'/spectator',{token:secret})).status,403);
+     assert.equal((await revoke(secret)).status,403);
+   }
+   assert.equal((await f.req('/rooms/bad/spectator',{token:host.token},undefined,'DELETE')).status,404);
+   const subscribe=(s,token)=>s.timeout(1000).emitWithAck('subscribe',{code,token});
+   async function connect(secret){
+     const s=io(f.url,{transports:['websocket']});sockets.push(s);await once(s,'connect');
+     const {room}=await subscribe(s,secret);
+     assert.equal(room.spectatorActive,true);
+     assert.equal(room.spectatorHash,undefined);
+     assert.ok(!JSON.stringify(room).includes(invite.token));
+     return s;
+   }
+   const watcher=await connect(invite.token),member=await connect(player.token);
+   const signal=AbortSignal.timeout(1000);
+   const events=Promise.all([once(watcher,'access-revoked',{signal}),once(watcher,'disconnect',{signal}),once(member,'room',{signal})]);
+   const result=await revoke(host.token);
+   const [,,[room]]=await events;
+   assert.equal(result.status,200);
+   assert.equal(watcher.connected,false);assert.equal(member.connected,true);
+   assert.equal(room.spectatorActive,false);assert.equal(result.data.spectatorActive,false);
+   assert.equal(result.data.revision,room.revision);assert.equal(result.data.spectatorHash,undefined);
+   assert.equal(room.spectatorHash,undefined);
+   assert.equal(f.arena.store.get(code).spectatorHash,null);
+   assert.equal(f.arena.store.events(code).at(-1).kind,'spectator-revoked');
+   assert.equal(matches(null,invite.token),false);
+   for(const suffix of ['','/replay'])assert.equal((await f.req(path+suffix,undefined,invite.token)).status,403);
+   assert.ok((await subscribe(member,invite.token)).error);
+   assert.equal((await f.ok(path,undefined,player.token)).spectatorActive,false);
+   const next=await f.ok(path+'/spectator',{token:host.token});
+   assert.equal((await f.ok(path,undefined,next.token)).spectatorActive,true);
+   assert.equal((await f.req(path,undefined,invite.token)).status,403);
+ }finally{for(const s of sockets)s.disconnect();f.arena.close()}
+});
+test('spectator revocation survives SQLite recovery without exposing the invitation',async()=>{
+ const dir=mkdtempSync(join(tmpdir(),'arena-revoke-')),file=join(dir,'arena.sqlite');
+ let f=await fixture({file});
+ try{
+   const host=await f.ok('/rooms',{demo:true}),path='/rooms/'+host.room.code;
+   const invite=await f.ok(path+'/spectator',{token:host.token});
+   const active=await f.ok(path,undefined,host.token);
+   assert.equal(active.spectatorActive,true);
+   for(const secret of [invite.token,digest(invite.token)])assert.ok(!JSON.stringify(active).includes(secret));
+   await f.ok(path+'/spectator',{token:host.token},undefined,'DELETE');
+   f.arena.close();f=await fixture({file});
+   assert.equal((await f.ok(path,undefined,host.token)).spectatorActive,false);
+   assert.equal((await f.req(path,undefined,invite.token)).status,403);
+ }finally{f.arena.close();rmSync(dir,{recursive:true,force:true})}
 });
 test('pending simulated verdict resolves against the same immutable submission ID',async()=>{
  const f=await fixture();
@@ -192,4 +250,142 @@ test('profile verification claims cannot consume another pending challenge',asyn
 test('public ranked leaderboard excludes simulated results',async()=>{
  const f=await fixture();
  try{const a=await f.ok('/rooms',{demo:true});await f.ok('/rooms/'+a.room.code+'/start',{token:a.token});await f.ok('/rooms/'+a.room.code+'/finish-demo',{token:a.token});assert.deepEqual((await f.ok('/leaderboard')).players,[]);}finally{f.arena.close()}
+});
+
+async function duel(t,{disk=false,ranked=true,start=true}={}){
+ let file=':memory:';
+ if(disk){
+   const dir=mkdtempSync(join(tmpdir(),'arena-resign-'));file=join(dir,'arena.sqlite');
+   t.after(()=>rmSync(dir,{recursive:true,force:true}));
+ }
+ const clock={time:1000},cf={catalog:async()=>catalog,history:async()=>[]};
+ const options={file,now:()=>clock.time,cf,legacyVerification:false};
+ const f=await fixture(options);
+ t.after(()=>{if(f.arena.server.listening)f.arena.close()});
+ const signIn=handle=>f.arena.store.signInOidc({subject:handle,handle}).token;
+ const a=await f.ok('/rooms',{accountToken:signIn('Alice'),ranked,count:3,duration:5});
+ const code=a.room.code,path='/rooms/'+code;
+ const b=await f.ok(path+'/join',{accountToken:signIn('Bob')});
+ const room=start?await f.ok(path+'/start',{token:a.token}):b.room;
+ if(start)clock.time=room.start+10;
+ return {...f,clock,cf,options,code,path,a,b,room,resign:player=>f.req(path+'/resign',{token:player.token})};
+}
+function checkDuel(store,code,winner){
+ const r=store.get(code),changes=store.ratingChanges(code);
+ assert.equal(r.status,'finished');
+ assert.equal(changes.length,2);
+ assert.equal(store.events(code).filter(e=>['resigned','finalized'].includes(e.kind)).length,1);
+ for(const p of store.leaderboard()){
+   const won=p.handle===winner;
+   assert.deepEqual([p.games,p.wins,p.draws,p.rating],[1,Number(won),0,won?1216:1184]);
+   assert.equal(changes.find(x=>x.handle===p.handle).outcome,Number(won));
+ }
+ assert.equal(store.leaderboard().length,2);
+}
+test('leading player resigns, both sockets finish within one second, replay and Elo survive SQLite reopen',async t=>{
+ const f=await duel(t,{disk:true}),{room,a,b,path,code,arena}=f;
+ f.cf.history=async h=>h==='Alice'?[submission(h,room.problems[0],1,room.start+2)]:[];
+ await arena.runDue();
+ const stale=arena.store.get(code);
+ const sockets=await Promise.all([a,b].map(async player=>{
+   const s=io(f.url,{transports:['websocket']});t.after(()=>s.disconnect());await once(s,'connect');
+   const ack=await s.timeout(1000).emitWithAck('subscribe',{code,token:player.token});
+   assert.equal(ack.room.leaderboard[0].handle,'Alice');return s;
+ }));
+ const signal=AbortSignal.timeout(1000);
+ const [response,...updates]=await Promise.all([f.resign(a),...sockets.map(s=>once(s,'room',{signal}))]);
+ assert.equal(response.status,200);
+ for(const r of [response.data,...updates.map(([r])=>r)]){
+   assert.equal(r.status,'finished');assert.equal(r.resignedBy,'Alice');assert.equal(r.completedAt,f.clock.time);
+   assert.deepEqual(r.leaderboard.map(p=>[p.handle,p.rank,p.points]),[['Bob',1,0],['Alice',2,room.problems[0].points]]);
+ }
+ assert.throws(()=>arena.store.save(stale,'reconciled'),{status:409});
+ f.clock.time=room.end+60;
+ await arena.runDue();
+ const after=await f.ok(path+'/sync',{token:b.token});
+ assert.equal(after.revision,response.data.revision);
+ assert.equal((await f.resign(b)).status,409);
+ checkDuel(arena.store,code,'Bob');
+ sockets.forEach(s=>s.disconnect());arena.close();
+ const reopened=await fixture(f.options);t.after(()=>reopened.arena.close());
+ assert.equal((await reopened.ok(path,undefined,b.token)).resignedBy,'Alice');
+ const replay=await reopened.ok(path+'/replay',undefined,b.token);
+ assert.equal(replay.events.at(-1).kind,'resigned');assert.equal(replay.events.at(-1).details.handle,'Alice');
+ assert.equal(replay.players[0].handle,'Bob');assert.equal(replay.frames.at(-1).event.handle,'Alice');
+ checkDuel(reopened.arena.store,code,'Bob');
+});
+for(const same of [true,false])test(same?'parallel double click resigns once':'parallel opposing resignations produce one loser',async t=>{
+ const f=await duel(t),players=[f.b,same?f.b:f.a];
+ const results=await Promise.all(players.map(f.resign));
+ assert.deepEqual(results.map(r=>r.status).sort(),[200,409]);
+ const loser=players[results.findIndex(r=>r.status===200)].handle;
+ assert.equal(f.arena.store.get(f.code).resigned,loser);
+ checkDuel(f.arena.store,f.code,loser==='Bob'?'Alice':'Bob');
+});
+test('resign rejects spectators, nonmembers, malformed tokens, injected outcomes and review',async t=>{
+ const f=await duel(t),{path,a,arena,code}=f;
+ const spectator=await f.ok(path+'/spectator',{token:a.token});
+ for(const secret of [spectator.token,token(),null,42,[a.token],undefined]){
+   assert.equal((await f.resign({token:secret})).status,403);
+ }
+ assert.equal((await f.req(path+'/resign',{token:a.token,winner:'Alice'})).status,400);
+ f.clock.time=f.room.end;
+ assert.equal((await f.resign(a)).status,409);
+ assert.equal(arena.store.get(code).status,'active');assert.equal(arena.store.ratingChanges(code).length,0);
+});
+test('resign rejects lobby, demo, casual and invalid ranked rosters',async t=>{
+ const f=await duel(t,{start:false}),casual=await duel(t,{ranked:false});
+ for(const d of [f,casual])assert.equal((await d.resign(d.a)).status,409);
+ const demo=await f.ok('/rooms',{demo:true}),path='/rooms/'+demo.room.code;
+ await f.ok(path+'/start',{token:demo.token});
+ assert.equal((await f.req(path+'/resign',{token:demo.token})).status,409);
+ const r=casual.arena.store.get(casual.code);
+ r.ranked=true;r.players[1].account=null;casual.arena.store.save(r);
+ assert.equal((await casual.resign(casual.a)).status,409);
+ r.players.pop();casual.arena.store.save(r);
+ assert.equal((await casual.resign(casual.a)).status,409);
+});
+function blockHistory(f){
+ const entered=Promise.withResolvers(),gate=Promise.withResolvers(),history=f.cf.history;
+ f.cf.history=async h=>{entered.resolve();await gate.promise;return history(h)};
+ return {entered:entered.promise,gate};
+}
+for(const finalizing of [false,true])test(finalizing?'resign racing final scheduler snapshot leaves one normal result':'parallel manual sync blocks resign until retry',{timeout:5000},async t=>{
+ const f=await duel(t),{clock,room,a,arena,code}=f;
+ f.cf.history=async h=>h==='Alice'?[submission(h,room.problems[0],1,room.start+1)]:[];
+ if(finalizing){clock.time=room.end+30;await arena.runDue();clock.time+=16}
+ const {entered,gate}=blockHistory(f);
+ const syncing=finalizing?arena.runDue():f.ok(f.path+'/sync',{token:a.token});
+ await entered;
+ try{assert.deepEqual(await f.resign(a),{status:409,data:{error:'Try again'}})}
+ finally{gate.resolve();await syncing}
+ if(finalizing){
+   assert.equal(arena.store.get(code).resigned,undefined);
+   assert.equal((await f.resign(a)).status,409);
+ }else assert.equal((await f.resign(f.b)).status,200);
+ checkDuel(arena.store,code,'Alice');
+});
+for(const fail of [false,true])test('second server resigns during delayed sync '+(fail?'failure':'success')+' without a later write',{timeout:5000},async t=>{
+ const f=await duel(t,{disk:true}),other=await fixture(f.options);
+ t.after(()=>other.arena.close());
+ const {entered,gate}=blockHistory(f),syncing=f.arena.runDue();
+ await entered;
+ let result;
+ try{result=await other.ok(f.path+'/resign',{token:f.a.token})}
+ finally{if(fail)gate.reject(Error('delayed failure'));else gate.resolve();await syncing}
+ assert.equal(f.arena.store.get(f.code).revision,result.revision);
+ assert.equal(f.arena.store.events(f.code).at(-1).kind,'resigned');
+ checkDuel(f.arena.store,f.code,'Bob');
+});
+
+test('range plan uses injectable randomness, unique names and stable rating then id order',()=>{
+ const options={min:800,max:1400,count:20,order:'random',source:'all',unsolved:false,tags:[]};
+ const problems=[catalog[1],{...catalog[1],contestId:901,name:' PROBLEM 1 '},catalog[7],catalog[0]];
+ const pick=()=>rangePlan(problems,[],options,null,()=>.9).recommendations;
+ assert.deepEqual(pick(),pick());
+ assert.equal(pick()[0].id,'100/A');
+ assert.equal(pick().length,3);
+ const sorted=rangePlan(problems,[],{...options,order:'easiest'},null).recommendations;
+ assert.deepEqual(sorted.map(p=>p.id),['100/A','107/A','101/A']);
+ assert.equal(problems[0],catalog[1]);
 });

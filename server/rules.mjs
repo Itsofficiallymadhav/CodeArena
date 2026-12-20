@@ -2,12 +2,13 @@
 export const key = p => `${p.contestId}/${p.index}`;
 const nameKey = p => (p.name||'').trim().toLowerCase();
 export const pendingVerdict = v => !v || ['TESTING','SUBMITTED','RUNNING','QUEUED'].includes(v);
+export const validProblemIndex=p=>typeof p?.index==='string'&&/^[A-Za-z][A-Za-z0-9]{0,3}$/.test(p.index);
 export const eligibleCatalog=(catalog,submissions,min,max)=>{
   const solved=submissions.flat().filter(s=>s.verdict==='OK').map(s=>s.problem);
   const ids=new Set(solved.map(key)), names=new Set(solved.map(nameKey).filter(Boolean));
   const seen=new Set(), result=[];
   for(const p of catalog){
-    if(!Number.isInteger(p.contestId)||!p.index||p.type!=='PROGRAMMING'||!Number.isInteger(p.rating)||p.rating<min||p.rating>max||ids.has(key(p))||names.has(nameKey(p))||seen.has(key(p)))continue;
+    if(!Number.isInteger(p.contestId)||!validProblemIndex(p)||p.type!=='PROGRAMMING'||!Number.isInteger(p.rating)||p.rating<min||p.rating>max||ids.has(key(p))||names.has(nameKey(p))||seen.has(key(p)))continue;
     result.push(p);seen.add(key(p));
   }
   return result;
