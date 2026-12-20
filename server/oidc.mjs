@@ -13,7 +13,8 @@ export const stateCookie='arena_cf_state',handoffCookie='arena_cf_handoff';
 const validHex=x=>typeof x==='string'&&/^[0-9a-f]{64}$/.test(x);
 const hash=x=>createHash('sha256').update(x).digest('hex');
 const random=()=>randomBytes(32).toString('hex');
-const fail=(message,status=400)=>Object.assign(new Error(message),{status});
+export class OidcFault extends Error {}
+const fail=(message,status=400)=>Object.assign(new OidcFault(message),{status});
 const handlePattern=/^[A-Za-z0-9_.-]{3,24}$/;
 const equal=(a,b)=>validHex(a)&&validHex(b)&&timingSafeEqual(Buffer.from(a,'hex'),Buffer.from(b,'hex'));
 

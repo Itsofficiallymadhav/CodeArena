@@ -7,10 +7,10 @@ import {once} from 'node:events';
 import {mkdtempSync,rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-const catalog=Array.from({length:8},(_,i)=>({contestId:1,index:String(i),type:'PROGRAMMING',rating:800+i*100,name:'Problem '+i}));
+const catalog=Array.from({length:8},(_,i)=>({contestId:1,index:'A'+i,type:'PROGRAMMING',rating:800+i*100,name:'Problem '+i}));
 test('selection excludes prior accepted solves across all players and duplicates',()=>{
  const picks=selectProblems([...catalog,catalog[1]],[[{problem:catalog[0],verdict:'OK'}],[{problem:catalog[2],verdict:'OK'}]],800,1500,6,()=>.2);
- assert.equal(new Set(picks.map(p=>p.id)).size,6);assert.ok(!picks.some(p=>['1/0','1/2'].includes(p.id)));
+ assert.equal(new Set(picks.map(p=>p.id)).size,6);assert.ok(!picks.some(p=>['1/A0','1/A2'].includes(p.id)));
 });
 const room={mode:'lockout',start:100,end:200,players:[{handle:'a'},{handle:'b'}],problems:[{id:'1/A',points:100}]};
 const sub=(handle,time,id,verdict='OK')=>({handle,time,id,verdict,problem:'1/A'});

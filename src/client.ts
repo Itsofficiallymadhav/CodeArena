@@ -5,9 +5,17 @@ export function apiMessage(message:string){
 export class ApiError extends Error{
  constructor(message:string,public status:number,public code?:string,public retryable?:boolean){super(apiMessage(message));this.name='ApiError';}
 }
-export async function api<T>(path:string,body?:object,token?:string):Promise<T>{
+export const roomCodePattern='[A-F0-9]{6}|[A-HJ-NP-Z2-9]{8}';
+export const watchPattern=new RegExp('^#watch=('+roomCodePattern+')[.]([a-f0-9]{48})$');
+export async function refreshAccount(account:AccountSession,change:(value:AccountSession|null)=>void){
+ try{
+   const updated=await api<AccountSession['account']>('/account',undefined,account.token);
+   change({...account,account:updated});
+ }catch(e){if(e instanceof ApiError&&e.status===401)change(null);}
+}
+export async function api<T>(path:string,body?:object,token?:string,method:'GET'|'POST'|'DELETE'=body?'POST':'GET'):Promise<T>{
  let r:Response;
- try{r=await fetch('/api'+path,{method:body?'POST':'GET',headers:{'Content-Type':'application/json',...(token?{Authorization:'Bearer '+token}:{})},body:body?JSON.stringify(body):undefined});}
+ try{r=await fetch('/api'+path,{method,headers:{'Content-Type':'application/json',...(token?{Authorization:'Bearer '+token}:{})},body:body?JSON.stringify(body):undefined});}
  catch{throw Error('The CodeArena server is unreachable. Start the local server (npm run preview:local), then try again.');}
  let data;try{data=await r.json()}catch{throw Error('Server returned an unreadable response. Try again.')}
  if(!r.ok)throw new ApiError(data.error||'Request failed',r.status,data.code,data.retryable);return data as T;

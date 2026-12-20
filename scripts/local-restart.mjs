@@ -30,6 +30,7 @@ function listener(){
 async function health(){
  try{const res=await fetch(url+'/api/health',{signal:AbortSignal.timeout(2000)});return res.ok?await res.json():null;}catch{return null;}
 }
+const minimalHealth=h=>h?.status==='ok'&&Object.keys(h).length===1;
 async function checkBind(){
  const test=createServer();
  await new Promise((resolve,reject)=>{test.once('error',reject);test.listen(0,'127.0.0.1',resolve);});
@@ -51,7 +52,7 @@ try{
  if(pid!==null){
   if(!Number.isSafeInteger(pid)||pid<=1)throw Error('Unexpected listener PID; no process was stopped.');
   const h=await health();
-  if(!h||h.status!=='ok'||h.storage!=='sqlite-wal'||!ownPreview(pid))throw Error('Port '+port+' is held by an unrecognized process; no process was stopped.');
+  if(!h||h.status!=='ok'||(!minimalHealth(h)&&h.storage!=='sqlite-wal')||!ownPreview(pid))throw Error('Port '+port+' is held by an unrecognized process; no process was stopped.');
   // Recheck the listener to avoid signaling a different process after inspection.
   if(listener()!==pid||!ownPreview(pid))throw Error('Preview process changed during inspection; retry.');
   console.log('Stopping the previous CodeArena preview. Saved rooms remain in SQLite.');
@@ -62,7 +63,7 @@ try{
  const started=spawnSync(process.execPath,['scripts/local-start.mjs'],{cwd:root,stdio:'inherit'});
  if(started.status!==0)throw Error('New preview did not start. Check data/preview.log.');
  const h=await health();
- if(!h||h.status!=='ok'||!h.api||!Object.hasOwn(h.api,'lastSuccessAt'))throw Error('The new backend version could not be confirmed. Do not claim the restart succeeded.');
+ if(!h||h.status!=='ok'||!(minimalHealth(h)?ownPreview(listener()):h.api&&Object.hasOwn(h.api,'lastSuccessAt')))throw Error('The new backend version could not be confirmed. Do not claim the restart succeeded.');
  console.log('Testing the real practice endpoint through the restarted backend...');
  const r=await fetch(url+'/api/practice/'+encodeURIComponent(profile.handle),{signal:AbortSignal.timeout(180000)});
  const plan=await r.json();

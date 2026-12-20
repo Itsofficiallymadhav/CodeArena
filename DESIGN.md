@@ -34,12 +34,30 @@ with actions navigating to the real screens.
 | Old gold | `#c8a45e` | Chapter/status highlights |
 | Success | `#355e4a` | Verified/accepted states |
 
-Original CodeArena Display for arcade headers, timer and score emphasis;
-Archivo Variable (OFL) for accessible body typography;
-IBM Plex Mono (OFL) for HUD, chapter indicators, measured data, timers, IDs and
-numbers. Fonts served locally. Spacing steps: 4, 8, 12, 16, 24, 32 and 48px.
+Use the original CodeArena Display for branding, headings, navigation, buttons,
+tabs, badges and status labels. Preload the local WOFF with font-display swap.
+Use Archivo Variable (OFL) for paragraphs, tables and form text. Use IBM Plex
+Mono (OFL) for numeric data, scores, timers and IDs. Keep pixel art sharp with
+pixelated rendering on images and canvas. Fonts are served locally. Spacing steps: 4, 8, 12, 16, 24, 32 and 48px.
 Sharp, squared controls and single-border surfaces. No decorative shadows or
 glass. See [ASSETS.md](ASSETS.md) for original story art.
+
+## Motion
+
+Use `cubic-bezier(.2,.7,.2,1)` for interactive feedback. Colors and borders
+transition in 150 ms. Enabled buttons move up 1 px on hover and down 1 px
+on press over 120 ms without changing layout. The selected navigation item
+has a 3 px left indicator that scales vertically over 150 ms. Score bars
+transition their width over 400 ms as standings change.
+
+Keyboard focus outlines appear immediately. Under `prefers-reduced-motion: reduce`,
+disable transitions on elements and their pseudo-elements and omit button movement.
+
+At 800 px and wider the menu toggle switches between a labeled rail and a
+66 px icon rail. Remember the desktop preference when storage is available.
+Below 800 px, open the same navigation as a modal drawer over the workspace.
+Keep focus inside until dismissed and restore focus to the toggle on close.
+Both grid and drawer transitions take 200 ms and respect reduced motion.
 
 ## Behavior and accessibility
 

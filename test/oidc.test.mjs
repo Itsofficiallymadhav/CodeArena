@@ -79,7 +79,8 @@ test('HTTP OAuth flow sets secure handoff cookies, redeems once and retires prof
   assert.equal((await redeem('https://untrusted.example')).status,403);
   const response=await redeem(config.origin);assert.equal(response.status,200);
   const result=await response.json();assert.equal(result.account.handle,claims.handle);assert.ok(result.token);assert.ok(!JSON.stringify(result).includes(config.clientSecret));
-  assert.equal((await redeem(config.origin)).status,401);
+  const reused=await redeem(config.origin);assert.equal(reused.status,401);
+  assert.deepEqual(await reused.json(),{error:'Sign-in expired or was already used. Start again.'});
   const me=await fetch(base+'/account',{headers:{Authorization:'Bearer '+result.token}}).then(r=>r.json());assert.equal(me.handle,claims.handle);
  }finally{await arena.close();}
 });

@@ -58,6 +58,7 @@ export function makeCF(fetcher=fetch,{interval=2100,timeout=15000,queueLimit=64,
   }
   return {
     metrics:()=>({...stats,lastFailure:stats.lastFailure&&{...stats.lastFailure},queued:inflight.size}),
+    cachedCatalog:()=>catalogCache&&now()-catalogCache.at<3600000?catalogCache.data:null,
     async catalog(){
       if(catalogCache&&now()-catalogCache.at<3600000){stats.cacheHits++;return catalogCache.data;}
       if(catalogFlight){stats.coalesced++;return catalogFlight;}

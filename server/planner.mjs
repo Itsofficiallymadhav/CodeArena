@@ -1,11 +1,11 @@
-import {eligibleCatalog,key,pendingVerdict} from './rules.mjs';
+import {eligibleCatalog,key,pendingVerdict,validProblemIndex} from './rules.mjs';
 const clamp=(n,min,max)=>Math.min(max,Math.max(min,n));
 export function practicePlan(catalog,history,{rating=1200,count=6,now=Date.now()/1000,days=90}={}){
  // Count each judged submission once. The displayed solve rate is observed
  // evidence, separate from the confidence-adjusted recommendation signal.
  const seen=new Set();
  const recent=history.filter(s=>{
-   if(!Number.isFinite(s.creationTimeSeconds)||s.creationTimeSeconds<now-days*86400||s.creationTimeSeconds>now||pendingVerdict(s.verdict)||!Number.isInteger(s.problem?.rating)||!Number.isInteger(s.problem?.contestId)||!s.problem.index||seen.has(s.id))return false;
+   if(!Number.isFinite(s.creationTimeSeconds)||s.creationTimeSeconds<now-days*86400||s.creationTimeSeconds>now||pendingVerdict(s.verdict)||!Number.isInteger(s.problem?.rating)||!Number.isInteger(s.problem?.contestId)||!validProblemIndex(s.problem)||seen.has(s.id))return false;
    if(s.id!=null)seen.add(s.id);
    return true;
  });
@@ -45,4 +45,28 @@ export function practicePlan(catalog,history,{rating=1200,count=6,now=Date.now()
  }
  const problems=[...grouped.values()],accepted=problems.filter(p=>p.accepted).length;
  return {windowDays:days,profileRating:rating,attempts:recent.length,attempted:problems.length,solved:accepted,topics:strengths.slice(0,16),recommendations,generatedAt:Math.floor(now)};
+}
+
+export function problemSummary(p){
+ const id=key(p);
+ return {id,name:p.name,rating:Number.isInteger(p.rating)?p.rating:null,tags:(p.tags||[]).filter(t=>!t.startsWith('*')),url:'https://codeforces.com/problemset/problem/'+id};
+}
+
+export function rangePlan(catalog,history,{min,max,count,source,order,unsolved,tags},sheet,rng=Math.random){
+ const pool=eligibleCatalog(catalog,unsolved?[history]:[],min,max).filter(p=>
+   Number.isSafeInteger(p.contestId)&&p.contestId>0&&(source==='all'||sheet.has(key(p)))&&
+   (!tags.length||tags.some(tag=>p.tags?.includes(tag))));
+ if(order==='easiest')pool.sort((a,b)=>a.rating-b.rating||key(a).localeCompare(key(b)));
+ const names=new Set(),recommendations=[];
+ for(let i=0;i<pool.length&&recommendations.length<count;i++){
+   if(order==='random'){
+     const j=i+Math.floor(rng()*(pool.length-i));
+     [pool[i],pool[j]]=[pool[j],pool[i]];
+   }
+   const p=pool[i],name=p.name.trim().toLowerCase();
+   if(names.has(name))continue;
+   names.add(name);
+   recommendations.push({...problemSummary(p),source});
+ }
+ return {recommendations};
 }
